@@ -21,15 +21,15 @@
 
 | Paso | Evidencia solicitada | Estado y evidencia |
 |---|---|---|
-| 1 | Estructura Django funcionando con `runserver` | **Realizado.** Se ejecutó Django en `http://127.0.0.1:8000` y la API respondió. La captura del navegador muestra `GET /api/products/` con `HTTP 200 OK` y lista vacía. |
+| 1 | Estructura Django funcionando con `runserver` | **Realizado y capturado en esta sesión.** Django corre en `http://127.0.0.1:8000`; la captura adjunta muestra `GET /api/products/`, `HTTP 200 OK` y lista vacía. |
 | 2 | `Dockerfile` multi-stage y usuario no-root | **Pendiente.** Redactar manualmente el archivo, construir la imagen y capturar el archivo y la validación del usuario final. |
 | 3 | `docker-compose.yml` con servicios `web` y `db` | **Pendiente.** Redactar manualmente Compose y capturarlo junto con su configuración validada. |
 | 4 | `/health/` respondiendo correctamente | **Pendiente.** Implementar el endpoint y verificarlo contra PostgreSQL; capturar respuesta JSON HTTP 200 con la base disponible. |
 | 5 | Aplicación ejecutándose con `docker compose up` | **Pendiente.** Requiere Docker Desktop/Compose; capturar terminal con los servicios iniciados. |
 
 **Captura obtenida:** la vista navegable de Django REST Framework para
-`GET /api/products/` se mostró durante la validación de esta sesión. Guardar una
-captura local propia en `evidencias/api-products.png` antes de entregar.
+`GET /api/products/` se adjuntó a esta conversación. Guarda una copia local en
+`evidencias/api-products.png` para incluirla en la entrega de GitHub.
 
 ## 2. Capturas de validación
 
