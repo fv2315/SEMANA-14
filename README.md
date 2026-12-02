@@ -199,3 +199,5 @@ Incluye capturas reales, tomadas después de ejecutar cada paso:
 - `docker compose ps`, `docker compose logs web` y `docker stats`.
 
 No agregues capturas simuladas ni afirmes validaciones que no ejecutaste.
+El registro de validación local y el checklist de evidencias están en
+[`EVIDENCIAS.md`](EVIDENCIAS.md).
