@@ -1,3 +1,6 @@
+from unittest.mock import patch
+
+from django.db import OperationalError
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -42,3 +45,26 @@ class ProductApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(Product.objects.count(), 0)
+
+
+class HealthCheckTests(APITestCase):
+    def test_health_check_reports_database_available(self):
+        response = self.client.get("/health/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), {"status": "ok", "database": "ok"})
+
+    @patch("api.health.connection.cursor", side_effect=OperationalError)
+    def test_health_check_reports_database_unavailable(self, _mock_cursor):
+        response = self.client.get("/health/")
+
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertEqual(
+            response.json(),
+            {"status": "unhealthy", "database": "unavailable"},
+        )
+
+    def test_health_check_only_accepts_get(self):
+        response = self.client.post("/health/")
+
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)

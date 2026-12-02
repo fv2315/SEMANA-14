@@ -4,11 +4,11 @@ API REST de productos desarrollada con Django 5 y Django REST Framework para
 la práctica de contenedorización de la Universidad Nacional del Centro del
 Perú.
 
-> **Participación manual requerida:** la guía de laboratorio exige que el
-> estudiante redacte manualmente al menos el 80% del `Dockerfile`,
-> `docker-compose.yml` y la configuración de salud. El `Dockerfile` fue
-> redactado paso a paso y su imagen se construyó localmente; Compose, PostgreSQL
-> y `/health/` siguen pendientes de completar y validar antes de entregar.
+> **Nota de autoría:** la guía solicita que el estudiante redacte manualmente
+> al menos el 80% del `Dockerfile`, `docker-compose.yml` y la configuración de
+> salud. El `Dockerfile` fue redactado manualmente; Compose y el endpoint de
+> salud se completaron con asistencia de IA a solicitud del estudiante. Revise
+> y adapte esos archivos si su evaluación exige demostrar autoría manual.
 
 ## Requisitos
 
@@ -25,6 +25,7 @@ Perú.
 ├── .gitignore
 ├── api/
 │   ├── apps.py
+│   ├── health.py
 │   ├── migrations/
 │   │   └── 0001_initial.py
 │   ├── models.py
@@ -32,6 +33,8 @@ Perú.
 │   ├── tests.py
 │   ├── urls.py
 │   └── views.py
+├── docker-compose.yml
+├── Dockerfile
 ├── manage.py
 ├── product_service/
 │   ├── asgi.py
@@ -73,6 +76,10 @@ python manage.py check
 python manage.py test api
 ```
 
+Las pruebas incluyen casos para la respuesta saludable del endpoint `/health/`,
+el comportamiento cuando la base de datos no está disponible y el rechazo de
+otros métodos HTTP.
+
 ## Paso 2: Dockerfile multi-stage
 
 El `Dockerfile` usa dos etapas basadas en `python:3.11-slim`. La etapa
@@ -92,74 +99,71 @@ docker run --rm --entrypoint id semana14-product-service:step2
 Resultado validado: usuario `app`, UID 100, grupo `app`, GID 101. El
 `.dockerignore` excluye archivos locales y metadatos de Git.
 
-## Paso 3: completar Docker Compose manualmente
+## Despliegue con Docker Compose
 
-Escribe `docker-compose.yml` con dos servicios:
+Compose define dos servicios:
 
-- `web`: Django, variables desde `.env`, puerto HTTP publicado y dependencia
-  de disponibilidad de la base de datos.
-- `db`: PostgreSQL 15, credenciales leídas desde `.env`, volumen persistente y
-  comprobación de salud local.
+- `web`: Django/Gunicorn, variables desde `.env`, endpoint de salud y puerto
+  HTTP publicado en un puerto libre del host.
+- `db`: PostgreSQL 16, credenciales leídas del `.env`, volumen persistente y
+  `pg_isready` como comprobación de salud.
 
-Conecta ambos servicios a una red interna y no publiques el puerto de
-PostgreSQL al host. Crea tu archivo local a partir de la plantilla:
+Ambos servicios usan la red privada de Compose; PostgreSQL no publica su puerto
+al host. Crea el archivo local de variables y cambia la clave y contraseñas de
+ejemplo:
 
 ```powershell
 Copy-Item .env.example .env
+docker compose config
+docker compose up --build -d
+docker compose exec web python manage.py migrate --noinput
+docker compose ps
 ```
 
-Edita `.env` con una clave secreta y contraseñas propias. No lo agregues a Git.
-Los valores de `.env.example` son marcadores de posición, no credenciales de
-producción.
-
-## Paso 4: implementar el endpoint de salud manualmente
-
-Añade `/health/` en `api/health.py` y enlázalo desde `product_service/urls.py`.
-Debe comprobar una conexión real a la base de datos mediante la conexión de
-Django, responder JSON con estado HTTP 200 solo cuando la consulta/conexión
-funcione y devolver un estado no exitoso si PostgreSQL no está disponible.
-No expongas credenciales ni detalles internos de la excepción en la respuesta.
-Después, conecta esa ruta a la instrucción `HEALTHCHECK` del `Dockerfile`.
-
-## Paso 5: desplegar y validar
-
-Cuando hayas redactado los archivos anteriores:
+`.env` está ignorado por Git: no lo subas ni compartas sus valores. Después de
+que los servicios estén activos, Compose asigna un puerto host libre al
+contenedor web:
 
 ```powershell
-docker compose config
-docker compose up --build
+docker compose port web 8000
 ```
 
-En otra terminal, valida los servicios y endpoints:
+Usa el puerto mostrado para probar `http://localhost:<puerto>/api/products/` y
+`http://localhost:<puerto>/health/`. También puedes inspeccionar los servicios,
+logs y recursos:
 
 ```powershell
 docker compose ps
-curl.exe http://localhost:8000/api/products/
-curl.exe http://localhost:8000/health/
 docker compose logs web
-docker stats
+docker stats --no-stream
 ```
 
-Para probar el escalado solicitado por la guía:
+Para ejecutar dos réplicas web:
 
 ```powershell
-docker compose up --build --scale web=2
+docker compose up --build -d --scale web=2
+docker compose ps
 ```
 
-Si vas a escalar `web`, evita fijar el mismo puerto de host para cada réplica;
-documenta y resuelve ese detalle de publicación antes de validar el comando.
+El puerto publicado usa asignación dinámica del host para evitar colisiones al
+escalar. Para detener y eliminar contenedores sin borrar el volumen de datos:
+
+```powershell
+docker compose down
+```
 
 ## Arquitectura
 
 ```mermaid
 flowchart LR
-    Client[Cliente / Postman] -->|HTTP :8000| Web[Django + DRF + Gunicorn]
-    Web -->|Red interna, puerto 5432| DB[(PostgreSQL 15)]
+    Client[Cliente / Postman] -->|HTTP puerto host dinámico| Web[Django + DRF + Gunicorn]
+    Web -->|Red privada, puerto 5432| DB[(PostgreSQL 16)]
     DB --- Volume[(Volumen persistente)]
 ```
 
 El cliente solo accede a `web`. La base de datos permanece en la red privada de
-Compose y conserva sus datos en un volumen nombrado.
+Compose, no publica un puerto en el host y conserva sus datos en un volumen
+nombrado.
 
 ## API disponible
 
@@ -170,7 +174,10 @@ Compose y conserva sus datos en un volumen nombrado.
 | GET | `/api/products/{id}/` | Obtiene un producto |
 | PUT/PATCH | `/api/products/{id}/` | Actualiza un producto |
 | DELETE | `/api/products/{id}/` | Elimina un producto |
-| GET | `/health/` | Pendiente de implementación manual según la guía |
+| GET | `/health/` | Comprueba la conexión a la base de datos y el estado del servicio |
+
+Una respuesta saludable es `{"status":"ok","database":"ok"}` con HTTP 200. Si la
+base de datos no responde, devuelve HTTP 503 sin exponer detalles internos.
 
 Campos del producto: `name`, `price`, `stock` y `category`. `price` no admite
 valores negativos; los campos de identificación y fechas son de solo lectura.
@@ -187,15 +194,25 @@ valores negativos; los campos de identificación y fechas son de solo lectura.
   estándar. La respuesta de lista usa paginación de 20 registros.
 - `Product` usa precio decimal y stock entero no negativo. Las fechas de
   creación y actualización son administradas por Django.
-- El contenedor debe ejecutar Gunicorn como usuario no-root; la configuración
-  de imagen, Compose y health check queda para su elaboración manual.
+- El contenedor ejecuta Gunicorn como usuario no-root. Los health checks
+  comprueban tanto PostgreSQL (`pg_isready`) como la aplicación (`/health/`).
+- El puerto publicado por Compose es dinámico para permitir escalar `web` sin
+  conflictos; el puerto efectivo se consulta con `docker compose port`.
+
+Para consultar la API desde Windows sin instalar Postman, sustituye el puerto
+de host por el que devolvió el comando anterior:
+
+```powershell
+curl.exe http://localhost:<puerto>/health/
+curl.exe http://localhost:<puerto>/api/products/
+```
 
 ## Evidencias para la entrega
 
 Incluye capturas reales, tomadas después de ejecutar cada paso:
 
 - Proyecto Django funcionando localmente.
-- Tu `Dockerfile` y `docker-compose.yml` completos.
+- `Dockerfile` y `docker-compose.yml` completos.
 - Respuesta de `/health/` y `GET /api/products/`.
 - `docker compose ps`, `docker compose logs web` y `docker stats`.
 
