@@ -6,11 +6,9 @@ Perú.
 
 > **Participación manual requerida:** la guía de laboratorio exige que el
 > estudiante redacte manualmente al menos el 80% del `Dockerfile`,
-> `docker-compose.yml` y la configuración de salud. Esos archivos y el
-> endpoint `/health/` se dejan pendientes deliberadamente para que los
-> completes y comprendas antes de presentar la práctica. No se afirma que el
-> despliegue Docker esté validado. Este entorno de trabajo tampoco cuenta con
-> Docker instalado.
+> `docker-compose.yml` y la configuración de salud. El `Dockerfile` fue
+> redactado paso a paso y su imagen se construyó localmente; Compose, PostgreSQL
+> y `/health/` siguen pendientes de completar y validar antes de entregar.
 
 ## Requisitos
 
@@ -75,21 +73,24 @@ python manage.py check
 python manage.py test api
 ```
 
-## Paso 2: completar Dockerfile manualmente
+## Paso 2: Dockerfile multi-stage
 
-Redacta el `Dockerfile` siguiendo la guía y valida que tenga, como mínimo:
+El `Dockerfile` usa dos etapas basadas en `python:3.11-slim`. La etapa
+`builder` copia primero `requirements.txt` e instala dependencias con
+`--no-cache-dir`; `runtime` copia solo lo instalado y el código, ejecuta como
+`app` no-root y arranca con Gunicorn. El `HEALTHCHECK` se añade en el Paso 4,
+cuando exista `/health/`.
 
-1. Etapas `builder` y `runtime` usando `python:3.11-slim`.
-2. Copia de `requirements.txt` e instalación con `--no-cache-dir` antes del
-   código para aprovechar la caché.
-3. Usuario de ejecución no-root y `WORKDIR` explícito.
-4. Copia solo de los archivos requeridos; no incluyas `.venv/`, `.git/` ni
-   `__pycache__/`.
-5. Puerto 8000, `HEALTHCHECK` y arranque con Gunicorn, nunca `runserver`.
+Construcción y validación del usuario final:
 
-Utiliza `.dockerignore` para excluir archivos locales. Antes de continuar,
-comprueba la identidad del proceso en la imagen y que la aplicación arranque
-con el comando de producción elegido.
+```powershell
+docker build --tag semana14-product-service:step2 .
+docker image inspect --format 'Usuario: {{.Config.User}}' semana14-product-service:step2
+docker run --rm --entrypoint id semana14-product-service:step2
+```
+
+Resultado validado: usuario `app`, UID 100, grupo `app`, GID 101. El
+`.dockerignore` excluye archivos locales y metadatos de Git.
 
 ## Paso 3: completar Docker Compose manualmente
 
